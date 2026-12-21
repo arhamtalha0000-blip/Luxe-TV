@@ -1,0 +1,445 @@
+name: Build Luxe TV Native APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Create Native Android TV Project
+        shell: bash
+        run: |
+          set -e
+          mkdir -p app/src/main/java/com/luxetv/launcher
+          mkdir -p app/src/main/res/values
+          mkdir -p app/src/main/res/drawable
+
+          cat << 'EOF' > settings.gradle
+          rootProject.name = "Luxe TV"
+          include ':app'
+          EOF
+
+          cat << 'EOF' > build.gradle
+          buildscript {
+            repositories { google(); mavenCentral() }
+            dependencies { classpath 'com.android.tools.build:gradle:8.7.3' }
+          }
+          allprojects {
+            repositories { google(); mavenCentral() }
+          }
+          EOF
+
+          cat << 'EOF' > gradle.properties
+          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          EOF
+
+          cat << 'EOF' > app/build.gradle
+          plugins { id 'com.android.application' }
+          android {
+            namespace 'com.luxetv.launcher'
+            compileSdk 34
+            defaultConfig {
+              applicationId "com.luxetv.launcher"
+              minSdk 24
+              targetSdk 34
+              versionCode 100
+              versionName "1.0.0"
+            }
+            compileOptions {
+              sourceCompatibility JavaVersion.VERSION_17
+              targetCompatibility JavaVersion.VERSION_17
+            }
+          }
+          EOF
+
+          cat << 'EOF' > app/src/main/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="android.permission.WAKE_LOCK" />
+            <queries>
+              <intent>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+              </intent>
+              <intent>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+              </intent>
+            </queries>
+            <uses-feature android:name="android.software.leanback" android:required="false" />
+            <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+            <application
+              android:allowBackup="true"
+              android:banner="@drawable/tv_banner"
+              android:hardwareAccelerated="true"
+              android:icon="@drawable/ic_launcher"
+              android:label="Luxe TV"
+              android:supportsRtl="true"
+              android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
+              <activity
+                android:name=".MainActivity"
+                android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
+                android:exported="true"
+                android:launchMode="singleTask"
+                android:screenOrientation="landscape">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN" />
+                  <category android:name="android.intent.category.LAUNCHER" />
+                  <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+                  <category android:name="android.intent.category.HOME" />
+                  <category android:name="android.intent.category.DEFAULT" />
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          EOF
+
+          cat << 'EOF' > app/src/main/res/drawable/tv_banner.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+            android:width="320dp" android:height="180dp"
+            android:viewportWidth="320" android:viewportHeight="180">
+            <path android:fillColor="#090B0E" android:pathData="M0,0h320v180h-320z" />
+            <path android:strokeColor="#D4AF6A" android:strokeWidth="3" android:fillColor="#141821" android:pathData="M24,24h272v132h-272z" />
+            <path android:fillColor="#D4AF6A" android:pathData="M135,68h10v44h24v8h-34z" />
+            <path android:fillColor="#F5F5F7" android:pathData="M178,68h10l12,34l12,-34h10l-17,52h-10z" />
+          </vector>
+          EOF
+
+          cat << 'EOF' > app/src/main/res/drawable/ic_launcher.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+            android:width="108dp" android:height="108dp"
+            android:viewportWidth="108" android:viewportHeight="108">
+            <path android:fillColor="#090B0E" android:pathData="M0,0h108v108h-108z" />
+            <path android:strokeColor="#D4AF6A" android:strokeWidth="3" android:fillColor="#12151C" android:pathData="M22,22h64v64h-64z" />
+            <path android:fillColor="#D4AF6A" android:pathData="M42,34h9v31h20v8h-29z" />
+          </vector>
+          EOF
+
+          cat << 'EOF' > app/src/main/java/com/luxetv/launcher/MainActivity.java
+          package com.luxetv.launcher;
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.content.SharedPreferences;
+          import android.content.pm.PackageManager;
+          import android.content.pm.ResolveInfo;
+          import android.graphics.Color;
+          import android.graphics.Typeface;
+          import android.graphics.drawable.Drawable;
+          import android.graphics.drawable.GradientDrawable;
+          import android.graphics.drawable.StateListDrawable;
+          import android.os.Bundle;
+          import android.os.Environment;
+          import android.provider.Settings;
+          import android.text.TextUtils;
+          import android.util.TypedValue;
+          import android.view.Gravity;
+          import android.view.View;
+          import android.view.ViewGroup;
+          import android.view.WindowManager;
+          import android.widget.FrameLayout;
+          import android.widget.GridLayout;
+          import android.widget.ImageView;
+          import android.widget.LinearLayout;
+          import android.widget.ScrollView;
+          import android.widget.TextClock;
+          import android.widget.TextView;
+          import android.widget.Toast;
+          import java.io.File;
+          import java.util.ArrayList;
+          import java.util.Collections;
+          import java.util.Comparator;
+          import java.util.HashSet;
+          import java.util.List;
+          import java.util.Random;
+          import java.util.Set;
+
+          public class MainActivity extends Activity {
+            private static final String PREFS = "luxetv_native_prefs";
+            private static final String[][] WALLS = new String[][]{
+              {"Serenity Beach Dusk", "#0F2433", "#2C3545", "#4D392E"},
+              {"Alpine Twilight", "#0B111C", "#182336", "#2D232E"},
+              {"Kyoto Rain Night", "#0A0E0F", "#15201D", "#2E251A"},
+              {"Obsidian Villa", "#080A0E", "#121720", "#1E222B"},
+              {"Bronze Dunes", "#120F11", "#2B221C", "#423022"},
+            };
+            private SharedPreferences prefs;
+            private FrameLayout root, content;
+            private LinearLayout sidebarMain;
+            private List<AppEntry> apps = new ArrayList<>();
+            private Set<String> pinned = new HashSet<>();
+            private String view = "home";
+            private int wallIdx = 0;
+            private final int GOLD = Color.parseColor("#D4AF6A");
+            private String[] ttt = new String[9];
+            private String tttMsg = "Your turn (X)";
+            private int bestMs = 0;
+            private long rxStart = 0;
+            private boolean rxWait = false;
+
+            static class AppEntry {
+              String label, pkg;
+              Drawable icon;
+              boolean tv;
+            }
+
+            @Override
+            protected void onCreate(Bundle b) {
+              super.onCreate(b);
+              getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+              prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+              wallIdx = prefs.getInt("wall", 0);
+              pinned = new HashSet<>(prefs.getStringSet("pins", new HashSet<String>()));
+              loadApps();
+              buildUI();
+            }
+
+            @Override
+            protected void onResume() {
+              super.onResume();
+              getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN |
+                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+              );
+              loadApps();
+              refreshSidebarPins();
+            }
+
+            private int dp(int v) {
+              return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()));
+            }
+
+            private StateListDrawable cardBg(int base, int r) {
+              GradientDrawable f = new GradientDrawable();
+              f.setColor(Color.argb(72, 255, 255, 255));
+              f.setCornerRadius(dp(r));
+              f.setStroke(dp(3), GOLD);
+              GradientDrawable n = new GradientDrawable();
+              n.setColor(base);
+              n.setCornerRadius(dp(r));
+              n.setStroke(dp(1), Color.argb(28, 255, 255, 255));
+              StateListDrawable s = new StateListDrawable();
+              s.addState(new int[]{android.R.attr.state_focused}, f);
+              s.addState(new int[]{android.R.attr.state_pressed}, f);
+              s.addState(new int[]{}, n);
+              return s;
+            }
+
+            private void applyWall() {
+              String[] w = WALLS[Math.max(0, Math.min(WALLS.length - 1, wallIdx))];
+              root.setBackground(new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{Color.parseColor(w[1]), Color.parseColor(w[2]), Color.parseColor(w[3])}
+              ));
+            }
+
+            private void loadApps() {
+              PackageManager pm = getPackageManager();
+              Set<String> seen = new HashSet<>();
+              List<AppEntry> list = new ArrayList<>();
+              String me = getPackageName();
+              for (String cat : new String[]{Intent.CATEGORY_LEANBACK_LAUNCHER, Intent.CATEGORY_LAUNCHER}) {
+                Intent i = new Intent(Intent.ACTION_MAIN, null);
+                i.addCategory(cat);
+                List<ResolveInfo> ris = pm.queryIntentActivities(i, 0);
+                if (ris == null) continue;
+                for (ResolveInfo ri : ris) {
+                  String pkg = ri.activityInfo.packageName;
+                  if (pkg.equals(me) || seen.contains(pkg)) continue;
+                  seen.add(pkg);
+                  AppEntry e = new AppEntry();
+                  e.pkg = pkg;
+                  e.label = String.valueOf(ri.loadLabel(pm));
+                  e.icon = ri.loadIcon(pm);
+                  e.tv = Intent.CATEGORY_LEANBACK_LAUNCHER.equals(cat);
+                  list.add(e);
+                }
+              }
+              Collections.sort(list, new Comparator<AppEntry>() {
+                public int compare(AppEntry a, AppEntry b) {
+                  if (a.tv != b.tv) return a.tv ? -1 : 1;
+                  return a.label.compareToIgnoreCase(b.label);
+                }
+              });
+              apps = list;
+              if (pinned.isEmpty() && !prefs.getBoolean("initPins", false)) {
+                for (int k = 0; k < Math.min(4, apps.size()); k++) pinned.add(apps.get(k).pkg);
+                prefs.edit().putStringSet("pins", new HashSet<>(pinned)).putBoolean("initPins", true).apply();
+              }
+            }
+
+            private void togglePin(String pkg, String label) {
+              if (pinned.contains(pkg)) {
+                pinned.remove(pkg);
+                Toast.makeText(this, "Removed " + label, Toast.LENGTH_SHORT).show();
+              } else {
+                pinned.add(pkg);
+                Toast.makeText(this, "Pinned " + label + " to Main Apps", Toast.LENGTH_SHORT).show();
+              }
+              prefs.edit().putStringSet("pins", new HashSet<>(pinned)).apply();
+              refreshSidebarPins();
+              show(view);
+            }
+
+            private void openPkg(String pkg) {
+              PackageManager pm = getPackageManager();
+              Intent i = pm.getLeanbackLaunchIntentForPackage(pkg);
+              if (i == null) i = pm.getLaunchIntentForPackage(pkg);
+              if (i != null) { i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(i); }
+            }
+
+            private void buildUI() {
+              root = new FrameLayout(this);
+              applyWall();
+              LinearLayout shell = new LinearLayout(this);
+              shell.setOrientation(LinearLayout.HORIZONTAL);
+
+              LinearLayout sb = new LinearLayout(this);
+              sb.setOrientation(LinearLayout.VERTICAL);
+              sb.setBackgroundColor(Color.argb(170, 9, 11, 14));
+              sb.setPadding(dp(16), dp(22), dp(16), dp(16));
+              sb.setLayoutParams(new LinearLayout.LayoutParams(dp(236), ViewGroup.LayoutParams.MATCH_PARENT));
+
+              TextView brand = new TextView(this);
+              brand.setText("Luxe TV");
+              brand.setTextColor(Color.WHITE);
+              brand.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
+              brand.setTypeface(Typeface.DEFAULT_BOLD);
+              brand.setPadding(dp(8), 0, 0, dp(16));
+              sb.addView(brand);
+
+              String[][] navs = {{"home","Home"},{"apps","All TV Apps"},{"wall","Wallpapers"},{"games","Offline Games"},{"files","File Explorer"},{"sys","TV Settings"}};
+              for (final String[] n : navs) {
+                TextView t = new TextView(this);
+                t.setText(n[1]);
+                t.setTextColor(Color.WHITE);
+                t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+                t.setPadding(dp(14), dp(10), dp(14), dp(10));
+                t.setFocusable(true);
+                t.setBackground(cardBg(Color.argb(18, 255, 255, 255), 10));
+                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                p.bottomMargin = dp(5);
+                t.setLayoutParams(p);
+                t.setOnClickListener(new View.OnClickListener() {
+                  public void onClick(View v) {
+                    if ("sys".equals(n[0])) startActivity(new Intent(Settings.ACTION_SETTINGS));
+                    else show(n[0]);
+                  }
+                });
+                sb.addView(t);
+              }
+
+              LinearLayout mh = new LinearLayout(this);
+              mh.setGravity(Gravity.CENTER_VERTICAL);
+              mh.setPadding(dp(8), dp(14), dp(4), dp(6));
+              TextView ml = new TextView(this);
+              ml.setText("MAIN APPS");
+              ml.setTextColor(Color.argb(150, 255, 255, 255));
+              ml.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+              ml.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+              mh.addView(ml);
+              TextView add = new TextView(this);
+              add.setText("+ Add");
+              add.setTextColor(GOLD);
+              add.setPadding(dp(8), dp(4), dp(8), dp(4));
+              add.setFocusable(true);
+              add.setBackground(cardBg(Color.argb(24, 255, 255, 255), 8));
+              add.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                  show("apps");
+                  Toast.makeText(MainActivity.this, "Hold OK on any app to pin/unpin it in Main Apps", Toast.LENGTH_LONG).show();
+                }
+              });
+              mh.addView(add);
+              sb.addView(mh);
+
+              ScrollView sc = new ScrollView(this);
+              sc.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+              sidebarMain = new LinearLayout(this);
+              sidebarMain.setOrientation(LinearLayout.VERTICAL);
+              sc.addView(sidebarMain);
+              sb.addView(sc);
+
+              content = new FrameLayout(this);
+              content.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+              content.setPadding(dp(34), dp(26), dp(34), dp(20));
+              shell.addView(sb);
+              shell.addView(content);
+              root.addView(shell);
+              setContentView(root);
+              refreshSidebarPins();
+              show("home");
+            }
+
+            private void refreshSidebarPins() {
+              if (sidebarMain == null) return;
+              sidebarMain.removeAllViews();
+              for (final AppEntry a : apps) {
+                if (!pinned.contains(a.pkg)) continue;
+                LinearLayout r = new LinearLayout(this);
+                r.setGravity(Gravity.CENTER_VERTICAL);
+                r.setPadding(dp(8), dp(7), dp(8), dp(7));
+                r.setFocusable(true);
+                r.setBackground(cardBg(Color.argb(14, 255, 255, 255), 10));
+                LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                rp.bottomMargin = dp(4);
+                r.setLayoutParams(rp);
+                ImageView iv = new ImageView(this);
+                iv.setImageDrawable(a.icon);
+                LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(dp(24), dp(24));
+                ip.rightMargin = dp(10);
+                iv.setLayoutParams(ip);
+                r.addView(iv);
+                TextView tv = new TextView(this);
+                tv.setText(a.label);
+                tv.setTextColor(Color.WHITE);
+                tv.setSingleLine(true);
+                tv.setEllipsize(TextUtils.TruncateAt.END);
+                r.addView(tv);
+                r.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { openPkg(a.pkg); } });
+                r.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { togglePin(a.pkg, a.label); return true; } });
+                sidebarMain.addView(r);
+              }
+            }
+
+            private void show(String name) {
+              view = name;
+              content.removeAllViews();
+              ScrollView sv = new ScrollView(this);
+              LinearLayout col = new LinearLayout(this);
+              col.setOrientation(LinearLayout.VERTICAL);
+              sv.addView(col);
+
+              if ("home".equals(name)) {
+                TextClock clock = new TextClock(this);
+                clock.setFormat12Hour("h:mm a");
+                clock.setFormat24Hour("HH:mm");
+                clock.setTextColor(Color.WHITE);
+                clock.setTextSize(TypedValue.COMPLEX_UNIT_SP, 58);
+                col.addView(clock);
+                TextClock date = new TextClock(this);
+                date.setFormat12Hour("EEEE, MMMM d");
+                date.setTextColor(Color.argb(190, 255, 255, 255));
+                date.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+                date.setPadding(0, 0, 0, dp(24));
+                col.addView(date);
+                GridLayout g = new GridLayout(this);
+                g.setColumnCount(4);
+                int c = 0;
+                for (AppEntry a : apps) {
+                  if (!pinned.contains(
